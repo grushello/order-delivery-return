@@ -1,11 +1,14 @@
-import { 
+import {
+    Body,
     Controller, 
     Get, 
     Param, 
-    NotFoundException 
+    NotFoundException,
+    Post
 } from '@nestjs/common';
 
 import { ProductsService } from './products.service.js';
+import { CreateProductDto } from './dto/create-product.dto.js';
 
 @Controller('products')
 export class ProductsController {
@@ -29,5 +32,9 @@ export class ProductsController {
         }
 
         return product;
+    }
+    @Post()
+    create(@Body() createProductDto: CreateProductDto) {
+        return this.productsService.create(createProductDto);
     }
 }

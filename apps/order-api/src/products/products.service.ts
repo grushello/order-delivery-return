@@ -1,34 +1,28 @@
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 import { Injectable } from '@nestjs/common';
-import type { Product } from './interfaces/product.interface.js';
+
+import { CreateProductDto } from './dto/create-product.dto.js';
+import { Product } from './schemas/product.schema.js';
 
 @Injectable()
 export class ProductsService {
-     private readonly products: Product[] = [
-        {
-            id: 'P001',
-            name: 'Running Shoes',
-            description: 'Comfortable running shoes',
-            price: 89.99,
-            sku: 'SHOE-001',
-            stock: 25
-        },
-        {
-            id: 'P002',
-            name: 'Sports T-Shirt',
-            description: 'Breathable sports t-shirt',
-            price: 29.99,
-            sku: 'SHIRT-001',
-            stock: 50
-        }
-    ];
+     constructor(
+        @InjectModel(Product.name)
+        private readonly productModel: Model<Product>,
+    ) {}
 
-    findAll(): Product[] {
-        return this.products;
+    async findAll(): Promise<Product[]> {
+        return this.productModel.find().exec();
     }
 
-    findOne(id: string): Product | undefined {
-        return this.products.find(
-            product => product.id === id
-        );
+    async findOne(id: string): Promise<Product | null> {
+        return this.productModel.findById(id).exec();
+    }
+
+    async create(createProductDto: CreateProductDto): Promise<Product> {
+        const createdProduct = new this.productModel(createProductDto);
+
+        return createdProduct.save();
     }
 }
