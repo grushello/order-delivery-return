@@ -1,77 +1,218 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getProducts } from "./lib/products-api";
+import { useCallback, useEffect, useState } from "react";
+import { OrdersPanel } from "./components/OrdersPanel";
+import { ProductsPanel } from "./components/ProductsPanel";
+import { formatCurrency } from "./lib/api-client";
+import {
+  createOrder,
+  getOrders,
+  updateOrderStatus,
+} from "./lib/orders-api";
+import {
+  type CreateProductInput,
+  createProduct,
+  deleteProduct,
+  getProducts,
+  updateProduct,
+} from "./lib/products-api";
+import type { CreateOrderInput, Order, OrderStatus } from "./types/order";
 import type { Product } from "./types/product";
 
 export default function Home() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyProductId, setBusyProductId] = useState<string | null>(null);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  const loadAll = useCallback(async () => {
+    setError(null);
+    try {
+      const [productsData, ordersData] = await Promise.all([
+        getProducts(),
+        getOrders(),
+      ]);
+      setProducts(productsData);
+      setOrders(ordersData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function loadProducts() {
+    let cancelled = false;
+    async function initialize() {
       try {
-        const data = await getProducts();
-        setProducts(data);
+        const [productsData, ordersData] = await Promise.all([
+          getProducts(),
+          getOrders(),
+        ]);
+        if (!cancelled) {
+          setProducts(productsData);
+          setOrders(ordersData);
+          setError(null);
+        }
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong",
-        );
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Something went wrong",
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
-
-    void loadProducts();
+    void initialize();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  async function runAction(
+    action: () => Promise<void>,
+    successMessage: string,
+  ): Promise<boolean> {
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(successMessage);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action failed");
+      return false;
+    }
+  }
+
+  async function handleCreateProduct(
+    input: CreateProductInput,
+  ): Promise<boolean> {
+    return runAction(async () => {
+      const created = await createProduct(input);
+      setProducts((prev) => [...prev, created]);
+    }, `Added product ${input.sku}.`);
+  }
+
+  async function handleRestockProduct(product: Product, delta: number) {
+    setBusyProductId(product.id);
+    try {
+      await runAction(async () => {
+        const updated = await updateProduct(product.id, {
+          stock: product.stock + delta,
+        });
+        setProducts((prev) =>
+          prev.map((item) => (item.id === product.id ? updated : item)),
+        );
+      }, `Restocked ${product.sku} (+${delta} units).`);
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  async function handleDeleteProduct(id: string) {
+    setBusyProductId(id);
+    try {
+      await runAction(async () => {
+        await deleteProduct(id);
+        setProducts((prev) => prev.filter((item) => item.id !== id));
+      }, "Deleted product.");
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  async function handleCreateOrder(input: CreateOrderInput): Promise<boolean> {
+    return runAction(async () => {
+      const created = await createOrder(input);
+      setOrders((prev) => [created, ...prev]);
+      const refreshedProducts = await getProducts();
+      setProducts(refreshedProducts);
+    }, "Order placed and inventory reserved.");
+  }
+
+  async function handleUpdateOrderStatus(
+    orderId: string,
+    status: OrderStatus,
+    returnReason?: string,
+  ): Promise<boolean> {
+    setBusyOrderId(orderId);
+    try {
+      return await runAction(async () => {
+        const updated = await updateOrderStatus(orderId, {
+          status,
+          ...(returnReason ? { returnReason } : {}),
+        });
+        setOrders((prev) =>
+          prev.map((item) => (item.id === orderId ? updated : item)),
+        );
+        if (status === "RETURNED") {
+          const refreshedProducts = await getProducts();
+          setProducts(refreshedProducts);
+        }
+      }, `Order updated to ${status}.`);
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
 
   const totalStock = products.reduce(
     (total, product) => total + product.stock,
     0,
   );
-
-  const inventoryValue = products.reduce(
-    (total, product) => total + product.price * product.stock,
-    0,
-  );
+  const activeOrdersCount = orders.filter(
+    (order) => order.status !== "RETURNED" && order.status !== "DELIVERED",
+  ).length;
+  const orderRevenue = orders
+    .filter((order) => order.status !== "RETURNED")
+    .reduce((total, order) => total + order.totalAmount, 0);
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">
-              OrderFlow
-            </h1>
+            <h1 className="text-2xl font-bold tracking-tight">OrderFlow</h1>
             <p className="text-sm text-slate-500">
-              Inventory management
+              Inventory, delivery & return operations
             </p>
           </div>
 
-          <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-medium text-emerald-700">
-            Store dashboard
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Refresh
+            </button>
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-medium text-emerald-700">
+              Store dashboard
+            </span>
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl px-6 py-10">
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold">Products</h2>
-          <p className="mt-2 text-slate-500">
-            Manage and monitor your inventory.
-          </p>
-        </div>
-
+      <div className="mx-auto max-w-7xl space-y-8 px-6 py-10">
         {error && (
-          <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            Could not load products: {error}
+          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {error}
           </div>
         )}
 
-        <div className="mb-8 grid gap-5 sm:grid-cols-3">
+        {notice && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+            {notice}
+          </div>
+        )}
+
+        <div className="grid gap-5 sm:grid-cols-4">
           <StatCard
             title="Total products"
             value={loading ? "..." : products.length.toString()}
@@ -81,100 +222,38 @@ export default function Home() {
             value={loading ? "..." : totalStock.toString()}
           />
           <StatCard
-            title="Inventory value"
-            value={
-              loading
-                ? "..."
-                : new Intl.NumberFormat("en-IE", {
-                    style: "currency",
-                    currency: "EUR",
-                  }).format(inventoryValue)
-            }
+            title="Active orders"
+            value={loading ? "..." : activeOrdersCount.toString()}
+          />
+          <StatCard
+            title="Order revenue"
+            value={loading ? "..." : formatCurrency(orderRevenue)}
           />
         </div>
 
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-6 py-4">
-            <h3 className="font-semibold">Product inventory</h3>
-          </div>
+        <OrdersPanel
+          products={products}
+          orders={orders}
+          loading={loading}
+          busyOrderId={busyOrderId}
+          onCreateOrder={handleCreateOrder}
+          onUpdateStatus={handleUpdateOrderStatus}
+        />
 
-          {loading ? (
-            <p className="p-8 text-center text-slate-500">
-              Loading products...
-            </p>
-          ) : error ? (
-            <p className="p-8 text-center text-slate-500">
-              Products are unavailable.
-            </p>
-          ) : products.length === 0 ? (
-            <p className="p-8 text-center text-slate-500">
-              No products found. Add your first product soon.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="px-6 py-4 font-medium">Product</th>
-                    <th className="px-6 py-4 font-medium">SKU</th>
-                    <th className="px-6 py-4 font-medium">Price</th>
-                    <th className="px-6 py-4 font-medium">Stock</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {products.map((product) => (
-                    <tr key={product.id} className="hover:bg-slate-50">
-                      <td className="px-6 py-4">
-                        <p className="font-medium">{product.name}</p>
-                        <p className="mt-1 text-slate-500">
-                          {product.description}
-                        </p>
-                      </td>
-
-                      <td className="px-6 py-4 text-slate-600">
-                        {product.sku}
-                      </td>
-
-                      <td className="px-6 py-4 font-medium">
-                        {new Intl.NumberFormat("en-IE", {
-                          style: "currency",
-                          currency: "EUR",
-                        }).format(product.price)}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <span
-                          className={`rounded-full px-3 py-1 text-xs font-medium ${
-                            product.stock === 0
-                              ? "bg-red-100 text-red-700"
-                              : product.stock < 10
-                                ? "bg-amber-100 text-amber-700"
-                                : "bg-emerald-100 text-emerald-700"
-                          }`}
-                        >
-                          {product.stock} units
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <ProductsPanel
+          products={products}
+          loading={loading}
+          busyId={busyProductId}
+          onCreateProduct={handleCreateProduct}
+          onRestockProduct={handleRestockProduct}
+          onDeleteProduct={handleDeleteProduct}
+        />
       </div>
     </main>
   );
 }
 
-function StatCard({
-  title,
-  value,
-}: {
-  title: string;
-  value: string;
-}) {
+function StatCard({ title, value }: { title: string; value: string }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-sm text-slate-500">{title}</p>

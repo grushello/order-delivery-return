@@ -4,6 +4,7 @@ import { Injectable,
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
+import { isCastError } from '../mercury/mercury.utils.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { ProductResponseDto } from './dto/product-response.dto.js';
 import { Product } from './schemas/product.schema.js';
@@ -36,9 +37,16 @@ export class ProductsService {
     }
 
     async findOne(id: string): Promise<ProductResponseDto | null> {
-        const product = await this.productModel.findById(id).exec();
+        try {
+            const product = await this.productModel.findById(id).exec();
 
-        return product ? this.toResponseDto(product) : null;
+            return product ? this.toResponseDto(product) : null;
+        } catch (error) {
+            if (isCastError(error)) {
+                return null;
+            }
+            throw error;
+        }
     }
 
     async create(
@@ -63,27 +71,41 @@ export class ProductsService {
         id: string,
         updateProductDto: UpdateProductDto,
     ): Promise<ProductResponseDto | null> {
-        const updatedProduct = await this.productModel
-            .findByIdAndUpdate(
-                id,
-                updateProductDto,
-                {
-                    new: true,
-                    runValidators: true,
-                },
-            )
-            .exec();
+        try {
+            const updatedProduct = await this.productModel
+                .findByIdAndUpdate(
+                    id,
+                    updateProductDto,
+                    {
+                        new: true,
+                        runValidators: true,
+                    },
+                )
+                .exec();
 
-        return updatedProduct
-            ? this.toResponseDto(updatedProduct)
-            : null;
+            return updatedProduct
+                ? this.toResponseDto(updatedProduct)
+                : null;
+        } catch (error) {
+            if (isCastError(error)) {
+                return null;
+            }
+            throw error;
+        }
     }
     async delete(id: string): Promise<boolean> {
-        const result = await this.productModel
-            .findByIdAndDelete(id)
-            .exec();
+        try {
+            const result = await this.productModel
+                .findByIdAndDelete(id)
+                .exec();
 
-        return result !== null;
+            return result !== null;
+        } catch (error) {
+            if (isCastError(error)) {
+                return false;
+            }
+            throw error;
+        }
     }
 }
 

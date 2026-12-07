@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "OrderFlow | Inventory",
-  description: "OrderFlow inventory management dashboard",
+  title: "OrderFlow | Orders, Delivery & Returns",
+  description: "OrderFlow inventory, delivery, and return operations dashboard",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

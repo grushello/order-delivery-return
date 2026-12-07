@@ -5,44 +5,39 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { MercuryModule } from '../dist/mercury/mercury.module.js';
+import { OrdersModule } from '../dist/orders/orders.module.js';
+import { Order } from '../dist/orders/schemas/order.schema.js';
 import { ProductsModule } from '../dist/products/products.module.js';
 import { Product } from '../dist/products/schemas/product.schema.js';
 
-interface StoredProduct {
+interface BaseRecord {
   _id: string;
-  name: string;
-  description: string;
-  price: number;
-  sku: string;
-  stock: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
-function createInMemoryProductModel() {
-  const records = new Map<string, StoredProduct>();
+function createInMemoryModel<T extends Record<string, any>>(uniqueKey?: keyof T) {
+  const records = new Map<string, T & BaseRecord>();
 
-  class InMemoryProductModel {
-    private readonly data: StoredProduct;
+  class InMemoryModel {
+    private readonly data: T & BaseRecord;
 
-    constructor(input: Omit<StoredProduct, '_id' | 'createdAt' | 'updatedAt'>) {
+    constructor(input: T) {
       const now = new Date();
       this.data = {
+        ...input,
         _id: randomUUID(),
-        name: input.name,
-        description: input.description,
-        price: input.price,
-        sku: input.sku,
-        stock: input.stock,
         createdAt: now,
         updatedAt: now,
       };
     }
 
-    async save(): Promise<StoredProduct> {
-      for (const existing of records.values()) {
-        if (existing.sku === this.data.sku) {
-          throw { code: 11000 };
+    async save(): Promise<T & BaseRecord> {
+      if (uniqueKey) {
+        for (const existing of records.values()) {
+          if (existing[uniqueKey] === this.data[uniqueKey]) {
+            throw { code: 11000 };
+          }
         }
       }
       records.set(this.data._id, { ...this.data });
@@ -65,10 +60,7 @@ function createInMemoryProductModel() {
       };
     }
 
-    static findByIdAndUpdate(
-      id: string,
-      update: Partial<StoredProduct>,
-    ) {
+    static findByIdAndUpdate(id: string, update: Partial<T>) {
       return {
         exec: async () => {
           const existing = records.get(id);
@@ -78,7 +70,7 @@ function createInMemoryProductModel() {
           const definedUpdates = Object.fromEntries(
             Object.entries(update).filter(([, value]) => value !== undefined),
           );
-          const updated: StoredProduct = {
+          const updated: T & BaseRecord = {
             ...existing,
             ...definedUpdates,
             _id: existing._id,
@@ -104,7 +96,7 @@ function createInMemoryProductModel() {
     }
   }
 
-  return InMemoryProductModel;
+  return InMemoryModel;
 }
 
 async function startBddServer() {
@@ -113,10 +105,13 @@ async function startBddServer() {
       ConfigModule.forRoot({ isGlobal: true }),
       MercuryModule,
       ProductsModule,
+      OrdersModule,
     ],
   })
     .overrideProvider(getModelToken(Product.name))
-    .useValue(createInMemoryProductModel())
+    .useValue(createInMemoryModel('sku'))
+    .overrideProvider(getModelToken(Order.name))
+    .useValue(createInMemoryModel('orderNumber'))
     .compile();
 
   const app = moduleRef.createNestApplication();

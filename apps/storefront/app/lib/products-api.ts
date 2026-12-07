@@ -1,14 +1,42 @@
 import type { Product } from "../types/product";
+import { apiRequest } from "./api-client";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+export interface CreateProductInput {
+  name: string;
+  description: string;
+  price: number;
+  sku: string;
+  stock: number;
+}
 
-export async function getProducts(): Promise<Product[]> {
-  const response = await fetch(`${API_URL}/products`);
+export type UpdateProductInput = Partial<CreateProductInput>;
 
-  if (!response.ok) {
-    throw new Error(`Failed to fetch products: ${response.status}`);
-  }
+export function getProducts(): Promise<Product[]> {
+  return apiRequest<Product[]>("/products");
+}
 
-  return response.json() as Promise<Product[]>;
+export function createProduct(input: CreateProductInput): Promise<Product> {
+  return apiRequest<Product>("/products", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateProduct(
+  id: string,
+  input: UpdateProductInput,
+): Promise<Product> {
+  return apiRequest<Product>(`/products/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteProduct(id: string): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/products/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
 }

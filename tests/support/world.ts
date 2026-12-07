@@ -15,6 +15,7 @@ export class OrderFlowWorld extends World {
   lastHttpStatus = 0;
   lastJson: unknown = null;
   lastProductId: string | null = null;
+  lastOrderId: string | null = null;
   lastMercuryReply: EventEnvelope | null = null;
   createdProductIds: string[] = [];
 }
