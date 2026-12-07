@@ -1,3 +1,4 @@
+
 services:
   mongodb:
     image: mongo:8
@@ -6,6 +7,44 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  order-api:
+    build:
+      context: ./apps/order-api
+      dockerfile: Dockerfile
+    container_name: orderflow-api
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      MONGODB_URI: mongodb://mongodb:27017/orderflow
+    volumes:
+      - ./apps/order-api:/app
+      - /app/node_modules
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  storefront:
+    build:
+      context: ./apps/storefront
+      dockerfile: Dockerfile
+    container_name: orderflow-storefront
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+    volumes:
+      - ./apps/storefront:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - order-api
 
 volumes:
   mongo_data:
