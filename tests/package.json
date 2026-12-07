@@ -1,0 +1,19 @@
+{
+  "name": "orderflow-bdd-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import tsx ./node_modules/@cucumber/cucumber/bin/cucumber.js --config cucumber.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "mercury-composable": "4.12.31"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^12.6.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

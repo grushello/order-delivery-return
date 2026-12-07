@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable,
+    ConflictException
+ } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
@@ -39,12 +41,24 @@ export class ProductsService {
         return product ? this.toResponseDto(product) : null;
     }
 
-    async create(createProductDto: CreateProductDto): Promise<ProductResponseDto> {
+    async create(
+    createProductDto: CreateProductDto,
+): Promise<ProductResponseDto> {
+    try {
         const createdProduct = new this.productModel(createProductDto);
         const savedProduct = await createdProduct.save();
 
         return this.toResponseDto(savedProduct);
+    } catch (error) {
+        if (isDuplicateKeyError(error)) {
+            throw new ConflictException(
+                'A product with this SKU already exists',
+            );
+        }
+
+        throw error;
     }
+}
     async update(
         id: string,
         updateProductDto: UpdateProductDto,
@@ -71,4 +85,15 @@ export class ProductsService {
 
         return result !== null;
     }
+}
+
+function isDuplicateKeyError(
+    error: unknown,
+): error is { code: number } {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 11000
+    );
 }

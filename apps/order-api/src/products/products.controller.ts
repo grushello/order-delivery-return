@@ -3,69 +3,65 @@ import {
     Controller,
     Get,
     Param,
-    NotFoundException,
     Post,
     Patch,
     Delete,
 } from '@nestjs/common';
 
-import { ProductsService } from './products.service.js';
+import { MercuryService } from '../mercury/mercury.service.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
+import { ProductResponseDto } from './dto/product-response.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
+import { PRODUCT_ROUTES } from './products.functions.js';
 
 @Controller('products')
 export class ProductsController {
     constructor(
-        private readonly productsService: ProductsService,
+        private readonly mercuryService: MercuryService,
     ) {}
 
     @Get()
     findAll() {
-        return this.productsService.findAll();
+        return this.mercuryService.request<ProductResponseDto[]>(
+            PRODUCT_ROUTES.LIST,
+        );
     }
 
     @Get(':id')
-    async findOne(@Param('id') id: string) {
-        const product = await this.productsService.findOne(id);
-
-        if (!product) {
-            throw new NotFoundException('Product not found');
-        }
-
-        return product;
+    findOne(@Param('id') id: string) {
+        return this.mercuryService.request<ProductResponseDto>(
+            PRODUCT_ROUTES.GET,
+            undefined,
+            { headers: { id } },
+        );
     }
 
     @Post()
     create(@Body() createProductDto: CreateProductDto) {
-        return this.productsService.create(createProductDto);
+        return this.mercuryService.request<ProductResponseDto>(
+            PRODUCT_ROUTES.CREATE,
+            createProductDto,
+        );
     }
 
     @Patch(':id')
-    async update(
+    update(
         @Param('id') id: string,
         @Body() updateProductDto: UpdateProductDto,
     ) {
-        const product = await this.productsService.update(
-            id,
+        return this.mercuryService.request<ProductResponseDto>(
+            PRODUCT_ROUTES.UPDATE,
             updateProductDto,
+            { headers: { id } },
         );
-
-        if (!product) {
-            throw new NotFoundException('Product not found');
-        }
-
-        return product;
     }
+
     @Delete(':id')
-    async delete(@Param('id') id: string) {
-        const deleted = await this.productsService.delete(id);
-
-        if (!deleted) {
-            throw new NotFoundException('Product not found');
-        }
-
-        return {
-            message: 'Product deleted successfully',
-        };
+    delete(@Param('id') id: string) {
+        return this.mercuryService.request<{ message: string }>(
+            PRODUCT_ROUTES.DELETE,
+            undefined,
+            { headers: { id } },
+        );
     }
 }
